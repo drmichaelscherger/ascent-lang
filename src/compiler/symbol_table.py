@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class Symbol:
-    """A source-level ASC binding."""
+    """A source-level ASCent binding."""
 
     name: str = ""
     kind: str = ""
@@ -13,7 +13,7 @@ class Symbol:
 
 
 class SymbolTable:
-    """Case-sensitive name resolution for one ASC compilation."""
+    """Case-sensitive name resolution for one ASCent compilation."""
 
     def __init__(self) -> None:
         self._scopes: list[dict[str, Symbol]] = [{}]

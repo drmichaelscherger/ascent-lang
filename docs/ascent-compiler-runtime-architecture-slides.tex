@@ -12,7 +12,7 @@
   ascmatrix/.style={matrix of nodes,ampersand replacement=\&,nodes in empty cells,
     nodes={draw=blue!40,minimum height=6mm,minimum width=7mm,font=\small},
     column sep=-\pgflinewidth,row sep=-\pgflinewidth}}
-\title{ASC Compiler and Runtime Architecture}
+\title[ASCent and ASCentRTE]{ASCent Compiler and ASCentRTE Architecture}
 \author{}
 \date{Design proposal}
 
@@ -23,11 +23,11 @@
 \begin{frame}{A hybrid compiler and runtime}
 \begin{center}
 \begin{tikzpicture}[node distance=5mm and 8mm]
-\node[box] (front) {ASC source\\Lexer, parser, AST};
-\node[box,right=of front] (ir) {Semantic analysis\\and ASC IR};
+\node[box] (front) {ASCent source\\Lexer, parser, AST};
+\node[box,right=of front] (ir) {Semantic analysis\\and ASCent IR};
 \node[box,right=of ir] (llvm) {LLVM IR\\Scalar code + calls};
 \node[box,below=of llvm] (link) {Clang driver\\Native executable};
-\node[box,left=of link] (rt) {C ABI runtime\\CPU / SIMD / CUDA};
+\node[box,left=of link] (rt) {ASCentRTE\\CPU / SIMD / CUDA};
 \draw[flow] (front)--(ir);
 \draw[flow] (ir)--(llvm);
 \draw[flow] (llvm)--(link);
@@ -68,14 +68,14 @@ identity is preserved across fields.
 \end{frame}
 \begin{frame}[fragile]{An opaque context behind a C ABI}
 \begin{lstlisting}
-typedef struct asc_context asc_context;
+typedef struct ascentrte_context ascentrte_context;
 
-asc_context* asc_init(int64_t num_pes);
-void asc_finalize(asc_context*);
-void asc_save_responders(asc_context*);
-void asc_restore_responders(asc_context*);
-int64_t asc_count_responders(asc_context*);
-int32_t asc_any_responders(asc_context*); /* 0 or 1 */
+ascentrte_context* ascentrte_init(int64_t num_pes);
+void ascentrte_finalize(ascentrte_context*);
+void ascentrte_save_responders(ascentrte_context*);
+void ascentrte_restore_responders(ascentrte_context*);
+int64_t ascentrte_count_responders(const ascentrte_context*);
+int32_t ascentrte_any_responders(const ascentrte_context*); /* 0 or 1 */
 \end{lstlisting}
 
 Use \texttt{extern "C"} in the C++ header. The context owns PE storage,
@@ -88,10 +88,10 @@ handling at the ABI boundary.
 z = x + y;
 \end{lstlisting}
 \begin{lstlisting}
-declare void @asc_add_i64(ptr, ptr, ptr, ptr)
+declare void @ascentrte_add_i64(ptr, ptr, ptr, ptr)
 
 ; Inside a generated function:
-call void @asc_add_i64(ptr %ctx, ptr %z, ptr %x, ptr %y)
+call void @ascentrte_add_i64(ptr %ctx, ptr %z, ptr %x, ptr %y)
 \end{lstlisting}
 
 \begin{itemize}
@@ -115,7 +115,7 @@ Outgoing \& 0 \& 1 \& 0 \& 0 \& 0 \& 1 \& 1 \& 0 \\
 \end{tikzpicture}
 \end{center}
 \begin{lstlisting}
-call void @asc_search_gt_i64(ptr %ctx, ptr %x, i64 10)
+call void @ascentrte_search_gt_i64(ptr %ctx, ptr %x, i64 10)
 \end{lstlisting}
 
 The new mask is the incoming mask AND the predicate $x>10$. PEs 1, 5,
@@ -142,8 +142,8 @@ retrieved values. Backend costs depend on hardware.
 \begin{center}
 \begin{tikzpicture}[node distance=5mm and 5mm, every node/.append style={font=\small}]
 \node[box] (ast) {Typed AST};
-\node[box,right=of ast] (ir) {ASC IR\\Operations and masks};
-\node[box,right=of ir] (opt) {ASC optimization\\Check effects and order};
+\node[box,right=of ast] (ir) {ASCent IR\\Operations and masks};
+\node[box,right=of ir] (opt) {ASCent optimization\\Check effects and order};
 \node[box,below left=8mm and -4mm of opt] (call) {LLVM calls\\Runtime primitives};
 \node[box,below right=8mm and -4mm of opt] (inline) {Direct lowering\\Loops / vectors / kernels};
 \draw[flow] (ast)--(ir);
@@ -153,11 +153,11 @@ retrieved values. Backend costs depend on hardware.
 \end{tikzpicture}
 \end{center}
 \begin{lstlisting}
-%mask = asc.current_responders
-asc.parallel_add %z, %x, %y, %mask
-%new_mask = asc.search_gt %x, 10, %mask
-asc.set_responders %new_mask
-%count = asc.count_responders %new_mask
+%mask = ascent.current_responders
+ascent.parallel_add %z, %x, %y, %mask
+%new_mask = ascent.search_gt %x, 10, %mask
+ascent.set_responders %new_mask
+%count = ascent.count_responders %new_mask
 \end{lstlisting}
 
 \end{frame}
@@ -187,7 +187,7 @@ bin/ascc --target=cpu tests/run/cpu_search.asc \
 ./example-cpu
 \end{lstlisting}
 
-The CPU driver emits LLVM IR and links the runtime automatically.
+The CPU driver emits LLVM IR and links \texttt{libascentrte\_cpu.a} automatically.
 The \texttt{cpu-simd} and \texttt{gpu} backends are planned.
 CUDA linking may require additional libraries and a device-link step.
 
@@ -196,7 +196,7 @@ CUDA linking may require additional libraries and a device-link step.
 \begin{center}
 \begin{tikzpicture}[node distance=4mm]
 \node[box] (a) {Scalar LLVM\\path};
-\node[box,right=of a] (b) {ASC IR + CPU\\reference slice};
+\node[box,right=of a] (b) {ASCent IR + CPU\\reference slice};
 \node[box,right=of b] (c) {Responder\\constructs};
 \node[box,right=of c] (d) {SIMD, then\\CUDA};
 \node[box,right=of d] (e) {Measure and\\fuse};
@@ -208,10 +208,10 @@ CUDA linking may require additional libraries and a device-link step.
 \end{center}
 
 \begin{itemize}
-\item Build on the front end in \texttt{src/compiler/} by adding ASC IR.
+\item Build on the front end in \texttt{src/compiler/} by adding ASCent IR.
 Use the \texttt{src/runtime/} skeleton for the shared header and backends.
 \item Run \texttt{make -C src/runtime test} for direct C runtime checks.
-\item Run \texttt{make -C tests test} for ASC compilation, linking, and
+\item Run \texttt{make -C tests test} for ASCent compilation, linking, and
 execution against the CPU runtime, plus compiler rejection checks.
 Use \texttt{frontend-test} for syntax and semantics alone.
 \item The ABI, layout, IR, and roadmap are proposed. The runtime could

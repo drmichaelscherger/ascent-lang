@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Command-line driver for the ASC compiler."""
+"""Command-line driver for the ASCent compiler."""
 
 import sys
 
@@ -50,10 +50,10 @@ class ShowVersion(argparse.Action):
             clang_version = "version unavailable"
 
         print(
-            f"ASC Redux distribution version {distribution_version}\n"
-            f"ASC Redux compiler version {compiler_version}\n"
-            "ASC Redux language specification: v0.2\n"
-            f"ASC CPU runtime (source): {runtime_version}\n"
+            f"ASCent distribution version {distribution_version}\n"
+            f"ASCent compiler version {compiler_version}\n"
+            "ASCent language specification: v0.2\n"
+            f"ASCentRTE CPU runtime (source): {runtime_version}\n"
             f"Clang (from PATH): {clang_version}"
         )
         parser.exit()
@@ -69,20 +69,20 @@ def emit_program(unit: SemanticResult, *, target: str, output: Path, executable:
     output.write_text(ir, encoding="utf-8")
     subprocess.run([
         "clang", "-Wno-override-module", "-x", "ir", str(output.resolve()),
-        "-x", "none", str(runtime / "lib" / f"libasc_{target}.a"),
+        "-x", "none", str(runtime / "lib" / f"libascentrte_{target}.a"),
         "-lm", "-o", str(executable.resolve()),
     ], check=True)
 
 
 def main(argv: list[str] | None = None) -> int:
-    cli = argparse.ArgumentParser(description="ASC Redux Compiler")
+    cli = argparse.ArgumentParser(description="ASCent Compiler")
     cli.add_argument(
         "-v", "--version",
         action=ShowVersion,
         nargs=0,
         help="show distribution, compiler, language, runtime, and Clang versions",
     )
-    cli.add_argument("source_file", nargs="?", type=Path, help="ASC source file")
+    cli.add_argument("source_file", nargs="?", type=Path, help="ASCent source file")
     cli.add_argument("--target", default="cpu", choices=["cpu"], help="execution target")
     cli.add_argument("--output", "-o", type=Path, default=Path("a.ll"), help="LLVM IR output path")
     cli.add_argument("--exe", type=Path, default=Path("a.out"), help="executable output path")

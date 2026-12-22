@@ -1,0 +1,34 @@
+{
+  "name": "ascent-language",
+  "displayName": "ASCent Language",
+  "icon": "./icons/ascent-icon-128.png",
+  "description": "Syntax highlighting and editor support for the ASCent associative programming language.",
+  "version": "0.2.0",
+  "publisher": "ascent-lang",
+  "license": "UNLICENSED",
+  "repository": { "type": "git", "url": "https://github.com/drmichaelscherger/ascent-lang.git" },
+  "engines": { "vscode": "^1.80.0" },
+  "categories": ["Programming Languages"],
+  "keywords": ["ASCent", "associative computing", "parallel programming"],
+  "contributes": {
+    "languages": [
+      {
+        "id": "asc",
+        "aliases": ["ASCent", "asc"],
+        "extensions": [".asc"],
+        "configuration": "./language-configuration.json",
+        "icon": {
+          "light": "./icons/ascent-icon.svg",
+          "dark": "./icons/ascent-icon.svg"
+        }
+      }
+    ],
+    "grammars": [
+      {
+        "language": "asc",
+        "scopeName": "source.asc",
+        "path": "./syntaxes/asc.tmLanguage.json"
+      }
+    ]
+  }
+}

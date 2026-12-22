@@ -1,4 +1,4 @@
-"""Recursive-descent parser for ASC v0.2."""
+"""Recursive-descent parser for ASCent v0.2."""
 
 from collections.abc import Callable
 from typing import Literal, cast

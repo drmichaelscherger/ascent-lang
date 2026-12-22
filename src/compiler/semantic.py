@@ -1,4 +1,4 @@
-"""Resolve names and check types and modes in an ASC compilation unit."""
+"""Resolve names and check types and modes in an ASCent compilation unit."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from symbol_table import Symbol, SymbolTable
 
 
 class SemanticError(SourceError):
-    """A parsed program violates an ASC semantic rule."""
+    """A parsed program violates an ASCent semantic rule."""
 
 
 PRIMITIVES = {"int", "real", "logical", "string"}

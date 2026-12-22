@@ -1,4 +1,4 @@
-"""Source-level AST for ASC v0.2, organized by Appendix C of the specification."""
+"""Source-level AST for ASCent v0.2, organized by Appendix C of the specification."""
 
 from __future__ import annotations
 
@@ -234,7 +234,7 @@ class SetScope(Node):
 
 @dataclass
 class WriteLn(Node):
-    """Prototype shorthand. ASC output calls use FunctionCall."""
+    """Prototype shorthand. ASCent output calls use FunctionCall."""
 
     expression: Expression
 

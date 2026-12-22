@@ -1,5 +1,5 @@
-#ifndef ASC_TEST_CHECK_H
-#define ASC_TEST_CHECK_H
+#ifndef ASCENTRTE_TEST_CHECK_H
+#define ASCENTRTE_TEST_CHECK_H
 
 #include <stdio.h>
 #include <stdlib.h>

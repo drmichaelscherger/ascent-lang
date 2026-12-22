@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.3.0
+
+### Distribution
+
+- Rename ASC Redux to ASCent and the repository to `ascent-lang`.
+- Retain `ascc`, the `.asc` extension, and the unchanged v0.2 language semantics. Preserve historical ASC material.
+- Rebrand the documentation, artwork, and VS Code extension (now `editors/vscode-ascent/`); keep the extension’s internal `asc` language ID.
+
+### Compiler
+
+- Update help, version output, and generated LLVM IR to the new ASCentRTE symbols.
+- Link the CPU backend with `libascentrte_cpu.a`.
+
+### ASCentRTE
+
+- Rename the runtime header and implementation to `ascentrte.h` and `ascentrte.c`, the public C API prefix to `ascentrte_`, and its constants to `ASCENTRTE_`.
+- Embed version 0.3.0. Query the linked runtime with `ascentrte_version()`.
+- Update direct runtime tests and runtime diagnostics. This release breaks compatibility with previous runtime libraries and C callers; rebuild existing native programs.
+
 ## 0.2.1
 
 ### Compiler

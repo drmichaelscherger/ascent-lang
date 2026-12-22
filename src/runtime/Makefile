@@ -3,8 +3,8 @@ PYTHON ?= python3
 CFLAGS ?= -std=c11 -Wall -Wextra -Wpedantic
 LDLIBS ?= -lm
 LIBDIR := lib
-LIB := $(LIBDIR)/libasc_cpu.a
-HEADER := include/asc_runtime.h
+LIB := $(LIBDIR)/libascentrte_cpu.a
+HEADER := include/ascentrte.h
 VERSION_FILE := VERSION
 RTE_VERSION := $(shell cat "$(VERSION_FILE)")
 TESTS := test_cpu_context test_cpu_lifecycle test_cpu_partial_mask test_cpu_numeric
@@ -18,14 +18,14 @@ version:
 $(LIBDIR):
 	mkdir -p $@
 
-$(LIBDIR)/asc_runtime.o: cpu/asc_runtime.c $(HEADER) $(VERSION_FILE) | $(LIBDIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) -DASC_RUNTIME_VERSION='"$(RTE_VERSION)"' -Iinclude -c $< -o $@
+$(LIBDIR)/ascentrte.o: cpu/ascentrte.c $(HEADER) $(VERSION_FILE) | $(LIBDIR)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -DASCENTRTE_VERSION='"$(RTE_VERSION)"' -Iinclude -c $< -o $@
 
-$(LIB): $(LIBDIR)/asc_runtime.o
+$(LIB): $(LIBDIR)/ascentrte.o
 	$(AR) rcs $@ $<
 
 test_cpu_%: tests/cpu_%.c tests/check.h $(HEADER) $(LIB)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -Iinclude $< $(LIB) $(LDLIBS) -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -DASCENTRTE_VERSION='"$(RTE_VERSION)"' -Iinclude $< $(LIB) $(LDLIBS) -o $@
 
 test: $(TESTS)
 	@set -e; for program in $(TESTS); do \
@@ -39,9 +39,9 @@ test: $(TESTS)
 	fi; \
 	for case in divide remainder real-divide empty nth nth-real non-ascii stale; do \
 		status=0; output=$$(./test_cpu_numeric "$$case" 2>&1) || status=$$?; \
-		if test "$$status" -eq 1 && printf '%s\n' "$$output" | grep -q '^ASC runtime error: '; then \
+		if test "$$status" -eq 1 && printf '%s\n' "$$output" | grep -q '^ASCentRTE error: '; then \
 			printf '%s  %s (expected exit 1)\n' "$$pass" "$$case"; \
-			printf '%s\n' "$$output" | sed -n '/^ASC runtime error: /s/^/      /p'; \
+			printf '%s\n' "$$output" | sed -n '/^ASCentRTE error: /s/^/      /p'; \
 		else \
 			printf '%s  %s (exit %s)\n%s\n' "$$fail" "$$case" "$$status" "$$output" >&2; \
 			exit 1; \
@@ -56,4 +56,5 @@ conformance:
 	@$(MAKE) -C ../../tests PYTHON="$(PYTHON)" test
 
 clean:
-	$(RM) $(TESTS) $(LIBDIR)/asc_runtime.o $(LIB)
+	$(RM) $(TESTS) $(LIBDIR)/ascentrte.o $(LIB)
+	$(RM) $(LIBDIR)/asc_runtime.o $(LIBDIR)/libasc_cpu.a

@@ -1,4 +1,4 @@
-"""Check the ASC v0.2 source corpus through the compiler's public CLI."""
+"""Check the ASCent v0.2 source corpus through the compiler's public CLI."""
 
 import argparse
 import os
@@ -20,7 +20,7 @@ def run_command(command, directory, input_data=""):
 
 
 def check_case(source: Path, category: str, frontend_only: bool) -> str | None:
-    with TemporaryDirectory(prefix="asc-conformance-") as temporary:
+    with TemporaryDirectory(prefix="ascent-conformance-") as temporary:
         directory = Path(temporary)
         executable = directory / "program"
         command = [sys.executable, str(COMPILER), "--target=cpu"]
@@ -98,7 +98,7 @@ def main() -> int:
         sections["fatal"] = "Runtime-error programs the frontend should accept"
     if args.legacy:
         sections = {"legacy": sections["legacy"]}
-    print("ASC frontend checks" if args.frontend_only else "ASC native conformance (CPU)")
+    print("ASCent frontend checks" if args.frontend_only else "ASCent native conformance (CPU)")
     total_passed = total = 0
     for category, title in sections.items():
         print(f"\n=== {title} ({category}/) ===")

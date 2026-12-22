@@ -1,4 +1,4 @@
-"""Lexical analysis for ASC v0.2 (sections 4.2–4.6 and Appendix C.1)."""
+"""Lexical analysis for ASCent v0.2 (sections 4.2–4.6 and Appendix C.1)."""
 
 import re
 from typing import NamedTuple

@@ -1,6 +1,6 @@
-# ASC v0.2 conformance programs
+# ASCent v0.2 conformance programs
 
-Each ASC source is a standalone compilation unit. Run `make -C tests test` for native compilation, execution, and diagnostics across the full suite, including the adapted programs in `tests/legacy/`. Run `make -C tests frontend-test` for syntax and semantic checks across the same cases, or `make -C tests legacy-test` to compile and run only the adapted programs against their expected output. Set `PYTHON=python3.14` if the default `python3` is older than 3.10. The runner reports each case and colors terminal output unless `NO_COLOR` is set. The direct C runtime tests live in `src/runtime/tests/` and run separately with `make -C src/runtime test`.
+Each ASCent source is a standalone compilation unit. Run `make -C tests test` for native compilation, execution, and diagnostics across the full suite, including the adapted programs in `tests/legacy/`. Run `make -C tests frontend-test` for syntax and semantic checks across the same cases, or `make -C tests legacy-test` to compile and run only the adapted programs against their expected output. Set `PYTHON=python3.14` if the default `python3` is older than 3.10. The runner reports each case and colors terminal output unless `NO_COLOR` is set. The direct C runtime tests live in `src/runtime/tests/` and run separately with `make -C src/runtime test`.
 
 | Directory | Expected outcome |
 |---|---|
@@ -10,7 +10,7 @@ Each ASC source is a standalone compilation unit. Run `make -C tests test` for n
 
 Run each program in a fresh working directory. `files_and_append` and `evaluation_order` each create a file in that directory. Normalize the implementation's line terminators to LF before comparing output. In `collective_streams` and `collective_eof`, compare the first two lines as an unordered pair and compare the remaining lines in order. No other test relies on a particular association visitation order. Apply the same expectations to each available backend.
 
-The native runner invokes `src/compiler/ascc.py --target=cpu`. The driver emits LLVM IR and uses Clang to link each executable against `src/runtime/lib/libasc_cpu.a`. A nonzero suite exit status means at least one case failed. The frontend-only target uses `--check` and skips native compilation and execution. The runtime Makefile's `conformance` and `frontend-test` targets delegate to these compiler test targets.
+The native runner invokes `src/compiler/ascc.py --target=cpu`. The driver emits LLVM IR and uses Clang to link each executable against `src/runtime/lib/libascentrte_cpu.a`. A nonzero suite exit status means at least one case failed. The frontend-only target uses `--check` and skips native compilation and execution. The runtime Makefile's `conformance` and `frontend-test` targets delegate to these compiler test targets.
 
 `run/null.asc` checks that an empty entry procedure compiles, links, exits successfully, and emits no output. Its `null.stdout` fixture is intentionally empty.
 
@@ -19,7 +19,7 @@ The native runner invokes `src/compiler/ascc.py --target=cpu`. The driver emits 
 The C suite exercises context setup, association allocation and reuse, nested responder masks, arithmetic, reductions, and runtime diagnostics through the public runtime API. The Makefile builds the test executables in `src/runtime/` and places the archive and object files in `src/runtime/lib/`.
 
 The runtime build embeds the version from `src/runtime/VERSION` in the archive.
-`asc_runtime_version()` reports the version of the linked archive, while
+`ascentrte_version()` reports the version of the linked archive, while
 `make --no-print-directory -C src/runtime version` reports the source version.
 
 ## Coverage map
@@ -41,5 +41,5 @@ The legacy suite covers projection through indexes returned by `mindex`, `maxdex
 
 ## Specification boundaries
 
-- Text output verifies `nan`. Checking the canonical NaN bit pattern requires observing the compiler or runtime representation because ASC has no `real` bit-reinterpretation operation.
+- Text output verifies `nan`. Checking the canonical NaN bit pattern requires observing the compiler or runtime representation because ASCent has no `real` bit-reinterpretation operation.
 - Reserved spellings without productions, such as `stack` and `ifany`, have no positive syntax tests. Allocation failure and host I/O errors that depend on resource exhaustion require fault injection or a documented implementation limit.

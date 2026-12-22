@@ -1,4 +1,4 @@
-#include "asc_runtime.h"
+#include "ascentrte.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -9,46 +9,46 @@
 #include <stdlib.h>
 #include <string.h>
 
-const char *asc_runtime_version(void)
+const char *ascentrte_version(void)
 {
-    return ASC_RUNTIME_VERSION;
+    return ASCENTRTE_VERSION;
 }
 
-struct asc_string {
+struct ascentrte_string {
     char *data;
     size_t length;
 };
 
-struct asc_field {
-    struct asc_field *next;
-    struct asc_string *strings;
+struct ascentrte_field {
+    struct ascentrte_field *next;
+    struct ascentrte_string *strings;
     int64_t values[];
 };
 
-struct asc_saved_mask {
-    struct asc_saved_mask *next;
+struct ascentrte_saved_mask {
+    struct ascentrte_saved_mask *next;
     uint8_t responders[];
 };
 
-struct asc_context {
+struct ascentrte_context {
     size_t num_pes;
     int64_t *row_indices;
     uint64_t *row_associations;
     uint64_t next_generation;
     uint64_t next_association;
-    asc_field *fields;
-    struct asc_saved_mask *saved_masks;
+    ascentrte_field *fields;
+    struct ascentrte_saved_mask *saved_masks;
     uint8_t responders[];
 };
 
-asc_context *asc_init_empty(int64_t num_pes)
+ascentrte_context *ascentrte_init_empty(int64_t num_pes)
 {
     if (num_pes <= 0 || (uint64_t)num_pes > SIZE_MAX / sizeof(int64_t) ||
-        (uint64_t)num_pes > SIZE_MAX - sizeof(asc_context)) {
+        (uint64_t)num_pes > SIZE_MAX - sizeof(ascentrte_context)) {
         return NULL;
     }
 
-    asc_context *ctx = malloc(sizeof(*ctx) + (size_t)num_pes);
+    ascentrte_context *ctx = malloc(sizeof(*ctx) + (size_t)num_pes);
     if (ctx == NULL) {
         return NULL;
     }
@@ -73,28 +73,28 @@ asc_context *asc_init_empty(int64_t num_pes)
     return ctx;
 }
 
-asc_context *asc_init(int64_t num_pes)
+ascentrte_context *ascentrte_init(int64_t num_pes)
 {
-    asc_context *ctx = asc_init_empty(num_pes);
+    ascentrte_context *ctx = ascentrte_init_empty(num_pes);
     if (ctx != NULL) {
         for (size_t pe = 0; pe < ctx->num_pes; ++pe) {
             ctx->row_indices[pe] = (int64_t)pe;
         }
-        asc_activate_all(ctx);
+        ascentrte_activate_all(ctx);
     }
     return ctx;
 }
 
-uint64_t asc_new_association(asc_context *ctx)
+uint64_t ascentrte_new_association(ascentrte_context *ctx)
 {
     if (ctx->next_association == 0) {
-        fputs("ASC runtime error: association identifiers exhausted\n", stderr);
+        fputs("ASCentRTE error: association identifiers exhausted\n", stderr);
         exit(EXIT_FAILURE);
     }
     return ctx->next_association++;
 }
 
-static int64_t try_allocate_row(asc_context *ctx, uint64_t association)
+static int64_t try_allocate_row(ascentrte_context *ctx, uint64_t association)
 {
     size_t pe = 0;
     while (pe < ctx->num_pes && ctx->row_indices[pe] >= 0) {
@@ -111,10 +111,10 @@ static int64_t try_allocate_row(asc_context *ctx, uint64_t association)
     /* Encode the generation and slot so a reused slot gets a different index. */
     int64_t index = (int64_t)ctx->next_generation * capacity + (int64_t)pe;
     ++ctx->next_generation;
-    for (asc_field *field = ctx->fields; field != NULL; field = field->next) {
+    for (ascentrte_field *field = ctx->fields; field != NULL; field = field->next) {
         if (field->strings != NULL) {
             free(field->strings[pe].data);
-            field->strings[pe] = (struct asc_string){0};
+            field->strings[pe] = (struct ascentrte_string){0};
         } else {
             field->values[pe] = 0;
         }
@@ -124,32 +124,32 @@ static int64_t try_allocate_row(asc_context *ctx, uint64_t association)
     return index;
 }
 
-int64_t asc_allocate_association_row(asc_context *ctx, uint64_t association)
+int64_t ascentrte_allocate_association_row(ascentrte_context *ctx, uint64_t association)
 {
     int64_t row = try_allocate_row(ctx, association);
     if (row < 0) {
-        fputs(row == -1 ? "ASC runtime error: association capacity exhausted\n"
-                        : "ASC runtime error: association indices exhausted\n", stderr);
+        fputs(row == -1 ? "ASCentRTE error: association capacity exhausted\n"
+                        : "ASCentRTE error: association indices exhausted\n", stderr);
         exit(EXIT_FAILURE);
     }
     return row;
 }
 
-int64_t asc_allocate_row(asc_context *ctx)
+int64_t ascentrte_allocate_row(ascentrte_context *ctx)
 {
-    return asc_allocate_association_row(ctx, 0);
+    return ascentrte_allocate_association_row(ctx, 0);
 }
 
-void asc_finalize(asc_context *ctx)
+void ascentrte_finalize(ascentrte_context *ctx)
 {
     if (ctx == NULL) {
         return;
     }
     while (ctx->fields != NULL) {
-        asc_free_field(ctx, ctx->fields);
+        ascentrte_free_field(ctx, ctx->fields);
     }
     while (ctx->saved_masks != NULL) {
-        struct asc_saved_mask *saved = ctx->saved_masks;
+        struct ascentrte_saved_mask *saved = ctx->saved_masks;
         ctx->saved_masks = saved->next;
         free(saved);
     }
@@ -158,13 +158,13 @@ void asc_finalize(asc_context *ctx)
     free(ctx);
 }
 
-asc_field *asc_alloc_i64(asc_context *ctx)
+ascentrte_field *ascentrte_alloc_i64(ascentrte_context *ctx)
 {
-    if (ctx->num_pes > (SIZE_MAX - sizeof(asc_field)) / sizeof(int64_t)) {
+    if (ctx->num_pes > (SIZE_MAX - sizeof(ascentrte_field)) / sizeof(int64_t)) {
         return NULL;
     }
 
-    asc_field *field = calloc(1, sizeof(*field) + ctx->num_pes * sizeof(int64_t));
+    ascentrte_field *field = calloc(1, sizeof(*field) + ctx->num_pes * sizeof(int64_t));
     if (field == NULL) {
         return NULL;
     }
@@ -174,9 +174,9 @@ asc_field *asc_alloc_i64(asc_context *ctx)
     return field;
 }
 
-void asc_free_field(asc_context *ctx, asc_field *field)
+void ascentrte_free_field(ascentrte_context *ctx, ascentrte_field *field)
 {
-    asc_field **link = &ctx->fields;
+    ascentrte_field **link = &ctx->fields;
     while (*link != NULL && *link != field) {
         link = &(*link)->next;
     }
@@ -192,42 +192,42 @@ void asc_free_field(asc_context *ctx, asc_field *field)
     }
 }
 
-void asc_activate_all(asc_context *ctx)
+void ascentrte_activate_all(ascentrte_context *ctx)
 {
     for (size_t pe = 0; pe < ctx->num_pes; ++pe) {
         ctx->responders[pe] = ctx->row_indices[pe] >= 0;
     }
 }
 
-void asc_read_occupancy(const asc_context *ctx, asc_field *dst)
+void ascentrte_read_occupancy(const ascentrte_context *ctx, ascentrte_field *dst)
 {
     for (size_t pe = 0; pe < ctx->num_pes; ++pe) {
         dst->values[pe] = ctx->row_indices[pe] >= 0;
     }
 }
 
-void asc_read_association_occupancy(const asc_context *ctx, asc_field *dst, uint64_t association)
+void ascentrte_read_association_occupancy(const ascentrte_context *ctx, ascentrte_field *dst, uint64_t association)
 {
     for (size_t pe = 0; pe < ctx->num_pes; ++pe) {
         dst->values[pe] = ctx->row_indices[pe] >= 0 && ctx->row_associations[pe] == association;
     }
 }
 
-void asc_mask_association(asc_context *ctx, uint64_t association)
+void ascentrte_mask_association(ascentrte_context *ctx, uint64_t association)
 {
     for (size_t pe = 0; pe < ctx->num_pes; ++pe) {
         ctx->responders[pe] &= ctx->row_associations[pe] == association;
     }
 }
 
-void asc_save_responders(asc_context *ctx)
+void ascentrte_save_responders(ascentrte_context *ctx)
 {
-    struct asc_saved_mask *saved = NULL;
+    struct ascentrte_saved_mask *saved = NULL;
     if (ctx->num_pes <= SIZE_MAX - sizeof(*saved)) {
         saved = malloc(sizeof(*saved) + ctx->num_pes);
     }
     if (saved == NULL) {
-        fputs("ASC runtime error: unable to save responder set\n", stderr);
+        fputs("ASCentRTE error: unable to save responder set\n", stderr);
         exit(EXIT_FAILURE);
     }
 
@@ -236,11 +236,11 @@ void asc_save_responders(asc_context *ctx)
     ctx->saved_masks = saved;
 }
 
-void asc_restore_responders(asc_context *ctx)
+void ascentrte_restore_responders(ascentrte_context *ctx)
 {
-    struct asc_saved_mask *saved = ctx->saved_masks;
+    struct ascentrte_saved_mask *saved = ctx->saved_masks;
     if (saved == NULL) {
-        fputs("ASC runtime error: no saved responder set to restore\n", stderr);
+        fputs("ASCentRTE error: no saved responder set to restore\n", stderr);
         exit(EXIT_FAILURE);
     }
 
@@ -249,22 +249,22 @@ void asc_restore_responders(asc_context *ctx)
     free(saved);
 }
 
-void asc_save_nonresponders(asc_context *ctx)
+void ascentrte_save_nonresponders(ascentrte_context *ctx)
 {
-    const struct asc_saved_mask *incoming = ctx->saved_masks;
+    const struct ascentrte_saved_mask *incoming = ctx->saved_masks;
     if (incoming == NULL) {
-        fputs("ASC runtime error: no incoming responder set saved\n", stderr);
+        fputs("ASCentRTE error: no incoming responder set saved\n", stderr);
         exit(EXIT_FAILURE);
     }
 
-    asc_save_responders(ctx);
+    ascentrte_save_responders(ctx);
     for (size_t pe = 0; pe < ctx->num_pes; ++pe) {
         ctx->saved_masks->responders[pe] =
             incoming->responders[pe] && !ctx->responders[pe];
     }
 }
 
-int64_t asc_count_responders(const asc_context *ctx)
+int64_t ascentrte_count_responders(const ascentrte_context *ctx)
 {
     int64_t count = 0;
     for (size_t pe = 0; pe < ctx->num_pes; ++pe) {
@@ -273,7 +273,7 @@ int64_t asc_count_responders(const asc_context *ctx)
     return count;
 }
 
-int32_t asc_any_responders(const asc_context *ctx)
+int32_t ascentrte_any_responders(const ascentrte_context *ctx)
 {
     for (size_t pe = 0; pe < ctx->num_pes; ++pe) {
         if (ctx->responders[pe] != 0) {
@@ -283,7 +283,7 @@ int32_t asc_any_responders(const asc_context *ctx)
     return 0;
 }
 
-void asc_broadcast_i64(asc_context *ctx, asc_field *dst, int64_t value)
+void ascentrte_broadcast_i64(ascentrte_context *ctx, ascentrte_field *dst, int64_t value)
 {
     for (size_t pe = 0; pe < ctx->num_pes; ++pe) {
         if (ctx->responders[pe]) {
@@ -292,7 +292,7 @@ void asc_broadcast_i64(asc_context *ctx, asc_field *dst, int64_t value)
     }
 }
 
-void asc_store_i64(asc_context *ctx, asc_field *dst, int64_t pe, int64_t value)
+void ascentrte_store_i64(ascentrte_context *ctx, ascentrte_field *dst, int64_t pe, int64_t value)
 {
     (void)ctx;
     dst->values[pe] = value;
@@ -300,11 +300,11 @@ void asc_store_i64(asc_context *ctx, asc_field *dst, int64_t pe, int64_t value)
 
 static _Noreturn void runtime_error(const char *message)
 {
-    fprintf(stderr, "ASC runtime error: %s\n", message);
+    fprintf(stderr, "ASCentRTE error: %s\n", message);
     exit(EXIT_FAILURE);
 }
 
-int64_t asc_checked_subscript(int64_t index, int64_t length)
+int64_t ascentrte_checked_subscript(int64_t index, int64_t length)
 {
     if (index < 0 || index >= length) {
         runtime_error("array subscript out of bounds");
@@ -312,7 +312,7 @@ int64_t asc_checked_subscript(int64_t index, int64_t length)
     return index;
 }
 
-static struct asc_saved_mask *saved_top(const asc_context *ctx)
+static struct ascentrte_saved_mask *saved_top(const ascentrte_context *ctx)
 {
     if (ctx->saved_masks == NULL) {
         runtime_error("no incoming responder set saved");
@@ -320,9 +320,9 @@ static struct asc_saved_mask *saved_top(const asc_context *ctx)
     return ctx->saved_masks;
 }
 
-void asc_swap_responders(asc_context *ctx)
+void ascentrte_swap_responders(ascentrte_context *ctx)
 {
-    struct asc_saved_mask *saved = saved_top(ctx);
+    struct ascentrte_saved_mask *saved = saved_top(ctx);
     for (size_t pe = 0; pe < ctx->num_pes; ++pe) {
         uint8_t current = ctx->responders[pe];
         ctx->responders[pe] = saved->responders[pe];
@@ -330,9 +330,9 @@ void asc_swap_responders(asc_context *ctx)
     }
 }
 
-void asc_prepare_or_rhs(asc_context *ctx)
+void ascentrte_prepare_or_rhs(ascentrte_context *ctx)
 {
-    struct asc_saved_mask *saved = saved_top(ctx);
+    struct ascentrte_saved_mask *saved = saved_top(ctx);
     for (size_t pe = 0; pe < ctx->num_pes; ++pe) {
         uint8_t current = ctx->responders[pe];
         ctx->responders[pe] = saved->responders[pe] && !current;
@@ -340,34 +340,34 @@ void asc_prepare_or_rhs(asc_context *ctx)
     }
 }
 
-void asc_complement_responders(asc_context *ctx)
+void ascentrte_complement_responders(ascentrte_context *ctx)
 {
-    struct asc_saved_mask *saved = saved_top(ctx);
+    struct ascentrte_saved_mask *saved = saved_top(ctx);
     for (size_t pe = 0; pe < ctx->num_pes; ++pe) {
         saved->responders[pe] = saved->responders[pe] && !ctx->responders[pe];
     }
-    asc_restore_responders(ctx);
+    ascentrte_restore_responders(ctx);
 }
 
-void asc_union_responders(asc_context *ctx)
+void ascentrte_union_responders(ascentrte_context *ctx)
 {
-    struct asc_saved_mask *saved = saved_top(ctx);
+    struct ascentrte_saved_mask *saved = saved_top(ctx);
     for (size_t pe = 0; pe < ctx->num_pes; ++pe) {
         saved->responders[pe] |= ctx->responders[pe];
     }
-    asc_restore_responders(ctx);
+    ascentrte_restore_responders(ctx);
 }
 
-void asc_xor_responders(asc_context *ctx)
+void ascentrte_xor_responders(ascentrte_context *ctx)
 {
-    struct asc_saved_mask *saved = saved_top(ctx);
+    struct ascentrte_saved_mask *saved = saved_top(ctx);
     for (size_t pe = 0; pe < ctx->num_pes; ++pe) {
         saved->responders[pe] ^= ctx->responders[pe];
     }
-    asc_restore_responders(ctx);
+    ascentrte_restore_responders(ctx);
 }
 
-static size_t checked_slot(const asc_context *ctx, int64_t index)
+static size_t checked_slot(const ascentrte_context *ctx, int64_t index)
 {
     if (index >= 0) {
         size_t pe = (size_t)(index % (int64_t)ctx->num_pes);
@@ -378,12 +378,12 @@ static size_t checked_slot(const asc_context *ctx, int64_t index)
     runtime_error("invalid association index");
 }
 
-void asc_store_index_i64(asc_context *ctx, asc_field *dst, int64_t index, int64_t value)
+void ascentrte_store_index_i64(ascentrte_context *ctx, ascentrte_field *dst, int64_t index, int64_t value)
 {
     dst->values[checked_slot(ctx, index)] = value;
 }
 
-int64_t asc_load_index_i64(const asc_context *ctx, const asc_field *field, int64_t index)
+int64_t ascentrte_load_index_i64(const ascentrte_context *ctx, const ascentrte_field *field, int64_t index)
 {
     return field->values[checked_slot(ctx, index)];
 }
@@ -395,41 +395,41 @@ static int64_t signed_bits(uint64_t bits)
     return value;
 }
 
-static int64_t integer_binary(int64_t lhs, int64_t rhs, asc_integer_op op)
+static int64_t integer_binary(int64_t lhs, int64_t rhs, ascentrte_integer_op op)
 {
     switch (op) {
-    case ASC_ADD: return signed_bits((uint64_t)lhs + (uint64_t)rhs);
-    case ASC_SUB: return signed_bits((uint64_t)lhs - (uint64_t)rhs);
-    case ASC_MUL: return signed_bits((uint64_t)lhs * (uint64_t)rhs);
-    case ASC_BIT_AND: return lhs & rhs;
-    case ASC_BIT_XOR: return lhs ^ rhs;
-    case ASC_BIT_OR: return lhs | rhs;
-    case ASC_DIV:
-    case ASC_REM:
+    case ASCENTRTE_ADD: return signed_bits((uint64_t)lhs + (uint64_t)rhs);
+    case ASCENTRTE_SUB: return signed_bits((uint64_t)lhs - (uint64_t)rhs);
+    case ASCENTRTE_MUL: return signed_bits((uint64_t)lhs * (uint64_t)rhs);
+    case ASCENTRTE_BIT_AND: return lhs & rhs;
+    case ASCENTRTE_BIT_XOR: return lhs ^ rhs;
+    case ASCENTRTE_BIT_OR: return lhs | rhs;
+    case ASCENTRTE_DIV:
+    case ASCENTRTE_REM:
         if (rhs == 0) {
-            runtime_error(op == ASC_DIV ? "division by zero" : "remainder by zero");
+            runtime_error(op == ASCENTRTE_DIV ? "division by zero" : "remainder by zero");
         }
         if (lhs == INT64_MIN && rhs == -1) {
-            return op == ASC_DIV ? INT64_MIN : 0;
+            return op == ASCENTRTE_DIV ? INT64_MIN : 0;
         }
-        return op == ASC_DIV ? lhs / rhs : lhs % rhs;
+        return op == ASCENTRTE_DIV ? lhs / rhs : lhs % rhs;
     }
     runtime_error("invalid integer operation");
     return 0;
 }
 
-int64_t asc_scalar_div_i64(int64_t lhs, int64_t rhs)
+int64_t ascentrte_scalar_div_i64(int64_t lhs, int64_t rhs)
 {
-    return integer_binary(lhs, rhs, ASC_DIV);
+    return integer_binary(lhs, rhs, ASCENTRTE_DIV);
 }
 
-int64_t asc_scalar_rem_i64(int64_t lhs, int64_t rhs)
+int64_t ascentrte_scalar_rem_i64(int64_t lhs, int64_t rhs)
 {
-    return integer_binary(lhs, rhs, ASC_REM);
+    return integer_binary(lhs, rhs, ASCENTRTE_REM);
 }
 
-void asc_binary_i64(asc_context *ctx, asc_field *dst, const asc_field *lhs,
-                    const asc_field *rhs, asc_integer_op op)
+void ascentrte_binary_i64(ascentrte_context *ctx, ascentrte_field *dst, const ascentrte_field *lhs,
+                    const ascentrte_field *rhs, ascentrte_integer_op op)
 {
     for (size_t pe = 0; pe < ctx->num_pes; ++pe) {
         if (ctx->responders[pe]) {
@@ -438,13 +438,13 @@ void asc_binary_i64(asc_context *ctx, asc_field *dst, const asc_field *lhs,
     }
 }
 
-void asc_add_i64(asc_context *ctx, asc_field *dst,
-                 const asc_field *lhs, const asc_field *rhs)
+void ascentrte_add_i64(ascentrte_context *ctx, ascentrte_field *dst,
+                 const ascentrte_field *lhs, const ascentrte_field *rhs)
 {
-    asc_binary_i64(ctx, dst, lhs, rhs, ASC_ADD);
+    ascentrte_binary_i64(ctx, dst, lhs, rhs, ASCENTRTE_ADD);
 }
 
-void asc_assign_i64(asc_context *ctx, asc_field *dst, const asc_field *src)
+void ascentrte_assign_i64(ascentrte_context *ctx, ascentrte_field *dst, const ascentrte_field *src)
 {
     for (size_t pe = 0; pe < ctx->num_pes; ++pe) {
         if (ctx->responders[pe]) {
@@ -455,15 +455,15 @@ void asc_assign_i64(asc_context *ctx, asc_field *dst, const asc_field *src)
 
 /* Use the C comparisons directly so real NaNs retain unordered semantics. */
 #define DEFINE_COMPARE(name, type)                                     \
-    static int name(type lhs, type rhs, asc_relation relation)           \
+    static int name(type lhs, type rhs, ascentrte_relation relation)           \
     {                                                                   \
         switch (relation) {                                             \
-        case ASC_EQ: return lhs == rhs;                                  \
-        case ASC_NE: return lhs != rhs;                                  \
-        case ASC_LT: return lhs < rhs;                                   \
-        case ASC_LE: return lhs <= rhs;                                  \
-        case ASC_GT: return lhs > rhs;                                   \
-        case ASC_GE: return lhs >= rhs;                                  \
+        case ASCENTRTE_EQ: return lhs == rhs;                                  \
+        case ASCENTRTE_NE: return lhs != rhs;                                  \
+        case ASCENTRTE_LT: return lhs < rhs;                                   \
+        case ASCENTRTE_LE: return lhs <= rhs;                                  \
+        case ASCENTRTE_GT: return lhs > rhs;                                   \
+        case ASCENTRTE_GE: return lhs >= rhs;                                  \
         }                                                               \
         runtime_error("invalid relation");                               \
         return 0;                                                       \
@@ -472,8 +472,8 @@ DEFINE_COMPARE(compare_i64, int64_t)
 DEFINE_COMPARE(compare_f64, double)
 #undef DEFINE_COMPARE
 
-void asc_compare_i64(asc_context *ctx, const asc_field *lhs, const asc_field *rhs,
-                     asc_relation relation)
+void ascentrte_compare_i64(ascentrte_context *ctx, const ascentrte_field *lhs, const ascentrte_field *rhs,
+                     ascentrte_relation relation)
 {
     for (size_t pe = 0; pe < ctx->num_pes; ++pe) {
         ctx->responders[pe] = ctx->responders[pe] &&
@@ -481,8 +481,8 @@ void asc_compare_i64(asc_context *ctx, const asc_field *lhs, const asc_field *rh
     }
 }
 
-void asc_compare_scalar_i64(asc_context *ctx, const asc_field *lhs, int64_t rhs,
-                            asc_relation relation)
+void ascentrte_compare_scalar_i64(ascentrte_context *ctx, const ascentrte_field *lhs, int64_t rhs,
+                            ascentrte_relation relation)
 {
     for (size_t pe = 0; pe < ctx->num_pes; ++pe) {
         ctx->responders[pe] = ctx->responders[pe] &&
@@ -490,34 +490,34 @@ void asc_compare_scalar_i64(asc_context *ctx, const asc_field *lhs, int64_t rhs,
     }
 }
 
-void asc_search_gt_i64(asc_context *ctx, const asc_field *field, int64_t threshold)
+void ascentrte_search_gt_i64(ascentrte_context *ctx, const ascentrte_field *field, int64_t threshold)
 {
-    asc_compare_scalar_i64(ctx, field, threshold, ASC_GT);
+    ascentrte_compare_scalar_i64(ctx, field, threshold, ASCENTRTE_GT);
 }
 
-void asc_search_fields_gt_i64(asc_context *ctx, const asc_field *lhs,
-                              const asc_field *rhs)
+void ascentrte_search_fields_gt_i64(ascentrte_context *ctx, const ascentrte_field *lhs,
+                              const ascentrte_field *rhs)
 {
-    asc_compare_i64(ctx, lhs, rhs, ASC_GT);
+    ascentrte_compare_i64(ctx, lhs, rhs, ASCENTRTE_GT);
 }
 
-static void release_slot(asc_context *ctx, size_t pe)
+static void release_slot(ascentrte_context *ctx, size_t pe)
 {
     ctx->row_indices[pe] = -1;
     ctx->responders[pe] = 0;
-    for (asc_field *field = ctx->fields; field != NULL; field = field->next) {
+    for (ascentrte_field *field = ctx->fields; field != NULL; field = field->next) {
         if (field->strings != NULL) {
             free(field->strings[pe].data);
-            field->strings[pe] = (struct asc_string){0};
+            field->strings[pe] = (struct ascentrte_string){0};
         }
     }
-    for (struct asc_saved_mask *saved = ctx->saved_masks; saved != NULL;
+    for (struct ascentrte_saved_mask *saved = ctx->saved_masks; saved != NULL;
          saved = saved->next) {
         saved->responders[pe] = 0;
     }
 }
 
-void asc_drop_association(asc_context *ctx, uint64_t association)
+void ascentrte_drop_association(ascentrte_context *ctx, uint64_t association)
 {
     for (size_t pe = 0; pe < ctx->num_pes; ++pe) {
         if (ctx->row_indices[pe] >= 0 && ctx->row_associations[pe] == association) {
@@ -526,14 +526,14 @@ void asc_drop_association(asc_context *ctx, uint64_t association)
     }
 }
 
-void asc_remove_responder(asc_context *ctx, int64_t row)
+void ascentrte_remove_responder(ascentrte_context *ctx, int64_t row)
 {
     if (row >= 0) {
         ctx->responders[checked_slot(ctx, row)] = 0;
     }
 }
 
-void asc_release_gt_i64(asc_context *ctx, const asc_field *field, int64_t threshold)
+void ascentrte_release_gt_i64(ascentrte_context *ctx, const ascentrte_field *field, int64_t threshold)
 {
     for (size_t pe = 0; pe < ctx->num_pes; ++pe) {
         if (ctx->responders[pe] && field->values[pe] > threshold) {
@@ -542,7 +542,7 @@ void asc_release_gt_i64(asc_context *ctx, const asc_field *field, int64_t thresh
     }
 }
 
-void asc_release_responders(asc_context *ctx)
+void ascentrte_release_responders(ascentrte_context *ctx)
 {
     for (size_t pe = 0; pe < ctx->num_pes; ++pe) {
         if (ctx->responders[pe]) {
@@ -551,7 +551,7 @@ void asc_release_responders(asc_context *ctx)
     }
 }
 
-int64_t asc_get_responder(const asc_context *ctx)
+int64_t ascentrte_get_responder(const ascentrte_context *ctx)
 {
     for (size_t pe = 0; pe < ctx->num_pes; ++pe) {
         if (ctx->responders[pe]) {
@@ -561,16 +561,16 @@ int64_t asc_get_responder(const asc_context *ctx)
     return -1;
 }
 
-int64_t asc_take_responder(asc_context *ctx)
+int64_t ascentrte_take_responder(ascentrte_context *ctx)
 {
-    int64_t index = asc_get_responder(ctx);
+    int64_t index = ascentrte_get_responder(ctx);
     if (index >= 0) {
         ctx->responders[checked_slot(ctx, index)] = 0;
     }
     return index;
 }
 
-int64_t asc_take_logical_responder(asc_context *ctx, const asc_field *field)
+int64_t ascentrte_take_logical_responder(ascentrte_context *ctx, const ascentrte_field *field)
 {
     for (size_t pe = 0; pe < ctx->num_pes; ++pe) {
         if (ctx->responders[pe] && field->values[pe] != 0) {
@@ -582,7 +582,7 @@ int64_t asc_take_logical_responder(asc_context *ctx, const asc_field *field)
 }
 
 _Static_assert(sizeof(double) == sizeof(int64_t) && FLT_RADIX == 2 &&
-               DBL_MANT_DIG == 53 && DBL_MAX_EXP == 1024, "ASC needs binary64 double");
+               DBL_MANT_DIG == 53 && DBL_MAX_EXP == 1024, "ASCent needs binary64 double");
 
 static double as_real(int64_t bits)
 {
@@ -601,27 +601,27 @@ static int64_t real_bits(double value)
     return bits;
 }
 
-asc_field *asc_alloc_f64(asc_context *ctx)
+ascentrte_field *ascentrte_alloc_f64(ascentrte_context *ctx)
 {
-    return asc_alloc_i64(ctx);
+    return ascentrte_alloc_i64(ctx);
 }
 
-void asc_store_index_f64(asc_context *ctx, asc_field *field, int64_t index, double value)
+void ascentrte_store_index_f64(ascentrte_context *ctx, ascentrte_field *field, int64_t index, double value)
 {
-    asc_store_index_i64(ctx, field, index, real_bits(value));
+    ascentrte_store_index_i64(ctx, field, index, real_bits(value));
 }
 
-double asc_load_index_f64(const asc_context *ctx, const asc_field *field, int64_t index)
+double ascentrte_load_index_f64(const ascentrte_context *ctx, const ascentrte_field *field, int64_t index)
 {
-    return as_real(asc_load_index_i64(ctx, field, index));
+    return as_real(ascentrte_load_index_i64(ctx, field, index));
 }
 
-void asc_broadcast_f64(asc_context *ctx, asc_field *dst, double value)
+void ascentrte_broadcast_f64(ascentrte_context *ctx, ascentrte_field *dst, double value)
 {
-    asc_broadcast_i64(ctx, dst, real_bits(value));
+    ascentrte_broadcast_i64(ctx, dst, real_bits(value));
 }
 
-void asc_convert_i64_f64(asc_context *ctx, asc_field *dst, const asc_field *src)
+void ascentrte_convert_i64_f64(ascentrte_context *ctx, ascentrte_field *dst, const ascentrte_field *src)
 {
     for (size_t pe = 0; pe < ctx->num_pes; ++pe) {
         if (ctx->responders[pe]) {
@@ -630,13 +630,13 @@ void asc_convert_i64_f64(asc_context *ctx, asc_field *dst, const asc_field *src)
     }
 }
 
-static double real_binary(double lhs, double rhs, asc_integer_op op)
+static double real_binary(double lhs, double rhs, ascentrte_integer_op op)
 {
     switch (op) {
-    case ASC_ADD: return lhs + rhs;
-    case ASC_SUB: return lhs - rhs;
-    case ASC_MUL: return lhs * rhs;
-    case ASC_DIV:
+    case ASCENTRTE_ADD: return lhs + rhs;
+    case ASCENTRTE_SUB: return lhs - rhs;
+    case ASCENTRTE_MUL: return lhs * rhs;
+    case ASCENTRTE_DIV:
         if (rhs == 0.0) {
             runtime_error("division by zero");
         }
@@ -647,12 +647,12 @@ static double real_binary(double lhs, double rhs, asc_integer_op op)
     }
 }
 
-double asc_scalar_div_f64(double lhs, double rhs)
+double ascentrte_scalar_div_f64(double lhs, double rhs)
 {
-    return as_real(real_bits(real_binary(lhs, rhs, ASC_DIV)));
+    return as_real(real_bits(real_binary(lhs, rhs, ASCENTRTE_DIV)));
 }
 
-int64_t asc_real_to_i64(double value)
+int64_t ascentrte_real_to_i64(double value)
 {
     if (!(value >= -0x1p63 && value < 0x1p63)) {
         runtime_error("real to integer conversion out of range");
@@ -661,7 +661,7 @@ int64_t asc_real_to_i64(double value)
 }
 
 /* Scalar strings are immutable UTF-8 with an explicit byte count. */
-const void *asc_scalar_chr(int64_t code)
+const void *ascentrte_scalar_chr(int64_t code)
 {
     static _Thread_local struct {
         uint64_t length;
@@ -682,7 +682,7 @@ static uint64_t scalar_string_length(const void *string)
     return length;
 }
 
-int64_t asc_scalar_ord(const void *string)
+int64_t ascentrte_scalar_ord(const void *string)
 {
     const unsigned char *data = (const unsigned char *)string + sizeof(uint64_t);
     if (scalar_string_length(string) != 1 || data[0] >= 128) {
@@ -691,7 +691,7 @@ int64_t asc_scalar_ord(const void *string)
     return data[0];
 }
 
-static int asc_write_string(FILE *stream, const void *string)
+static int ascentrte_write_string(FILE *stream, const void *string)
 {
     const unsigned char *data = (const unsigned char *)string + sizeof(uint64_t);
     uint64_t length = scalar_string_length(string);
@@ -760,7 +760,7 @@ static void shortest_decimal(double value, uint64_t *significand, int *scale)
     runtime_error("could not format a binary64 value");
 }
 
-static int asc_write_f64(FILE *stream, double value)
+static int ascentrte_write_f64(FILE *stream, double value)
 {
     if (isnan(value)) {
         return fputs("nan", stream) >= 0;
@@ -801,8 +801,8 @@ static int asc_write_f64(FILE *stream, double value)
     return fprintf(stream, "%s%.*s.%s", sign, point, digits, digits + point) >= 0;
 }
 
-void asc_binary_f64(asc_context *ctx, asc_field *dst, const asc_field *lhs,
-                    const asc_field *rhs, asc_integer_op op)
+void ascentrte_binary_f64(ascentrte_context *ctx, ascentrte_field *dst, const ascentrte_field *lhs,
+                    const ascentrte_field *rhs, ascentrte_integer_op op)
 {
     for (size_t pe = 0; pe < ctx->num_pes; ++pe) {
         if (ctx->responders[pe]) {
@@ -811,8 +811,8 @@ void asc_binary_f64(asc_context *ctx, asc_field *dst, const asc_field *lhs,
     }
 }
 
-void asc_compare_f64(asc_context *ctx, const asc_field *lhs, const asc_field *rhs,
-                     asc_relation relation)
+void ascentrte_compare_f64(ascentrte_context *ctx, const ascentrte_field *lhs, const ascentrte_field *rhs,
+                     ascentrte_relation relation)
 {
     for (size_t pe = 0; pe < ctx->num_pes; ++pe) {
         ctx->responders[pe] = ctx->responders[pe] &&
@@ -844,10 +844,10 @@ static int order_f64(const void *left, const void *right)
     return (a > b) - (a < b);
 }
 
-static struct reduction_entry reduce_field(const asc_context *ctx, const asc_field *field,
-                                           asc_reduction reduction, int64_t position, int real)
+static struct reduction_entry reduce_field(const ascentrte_context *ctx, const ascentrte_field *field,
+                                           ascentrte_reduction reduction, int64_t position, int real)
 {
-    size_t count = (size_t)asc_count_responders(ctx);
+    size_t count = (size_t)ascentrte_count_responders(ctx);
     if (count == 0) {
         runtime_error("empty responder set in reduction");
     }
@@ -874,7 +874,7 @@ static struct reduction_entry reduce_field(const asc_context *ctx, const asc_fie
     }
 
     size_t candidates = ordered != 0 ? ordered : count;
-    if (reduction == ASC_NTH && (position < 1 || (uint64_t)position > candidates)) {
+    if (reduction == ASCENTRTE_NTH && (position < 1 || (uint64_t)position > candidates)) {
         free(entries);
         runtime_error("reduction position out of range");
     }
@@ -882,9 +882,9 @@ static struct reduction_entry reduce_field(const asc_context *ctx, const asc_fie
     if (ordered != 0) {
         qsort(entries, ordered, sizeof(*entries), real ? order_f64 : order_i64);
         size_t selected = 0;
-        if (reduction == ASC_MAXIMUM) {
+        if (reduction == ASCENTRTE_MAXIMUM) {
             selected = ordered - 1;
-        } else if (reduction == ASC_NTH) {
+        } else if (reduction == ASCENTRTE_NTH) {
             selected = (size_t)position - 1;
         }
         result = entries[selected];
@@ -893,33 +893,33 @@ static struct reduction_entry reduce_field(const asc_context *ctx, const asc_fie
     return result;
 }
 
-int64_t asc_reduce_i64(const asc_context *ctx, const asc_field *field,
-                       asc_reduction reduction, int64_t position)
+int64_t ascentrte_reduce_i64(const ascentrte_context *ctx, const ascentrte_field *field,
+                       ascentrte_reduction reduction, int64_t position)
 {
     return reduce_field(ctx, field, reduction, position, 0).bits;
 }
 
-int64_t asc_reduce_index_i64(const asc_context *ctx, const asc_field *field,
-                             asc_reduction reduction, int64_t position)
+int64_t ascentrte_reduce_index_i64(const ascentrte_context *ctx, const ascentrte_field *field,
+                             ascentrte_reduction reduction, int64_t position)
 {
     return reduce_field(ctx, field, reduction, position, 0).index;
 }
 
-double asc_reduce_f64(const asc_context *ctx, const asc_field *field,
-                      asc_reduction reduction, int64_t position)
+double ascentrte_reduce_f64(const ascentrte_context *ctx, const ascentrte_field *field,
+                      ascentrte_reduction reduction, int64_t position)
 {
     return as_real(reduce_field(ctx, field, reduction, position, 1).bits);
 }
 
-int64_t asc_reduce_index_f64(const asc_context *ctx, const asc_field *field,
-                             asc_reduction reduction, int64_t position)
+int64_t ascentrte_reduce_index_f64(const ascentrte_context *ctx, const ascentrte_field *field,
+                             ascentrte_reduction reduction, int64_t position)
 {
     return reduce_field(ctx, field, reduction, position, 1).index;
 }
 
-asc_field *asc_alloc_string(asc_context *ctx)
+ascentrte_field *ascentrte_alloc_string(ascentrte_context *ctx)
 {
-    asc_field *field = malloc(sizeof(*field));
+    ascentrte_field *field = malloc(sizeof(*field));
     if (field == NULL) {
         return NULL;
     }
@@ -933,14 +933,14 @@ asc_field *asc_alloc_string(asc_context *ctx)
     return field;
 }
 
-static asc_string_view string_view(struct asc_string string)
+static ascentrte_string_view string_view(struct ascentrte_string string)
 {
-    return (asc_string_view){string.data, string.length};
+    return (ascentrte_string_view){string.data, string.length};
 }
 
-static struct asc_string copy_string(asc_string_view value)
+static struct ascentrte_string copy_string(ascentrte_string_view value)
 {
-    struct asc_string result = {NULL, value.length};
+    struct ascentrte_string result = {NULL, value.length};
     if (value.length != 0) {
         result.data = malloc(value.length);
         if (result.data == NULL) {
@@ -951,26 +951,26 @@ static struct asc_string copy_string(asc_string_view value)
     return result;
 }
 
-static void store_string(struct asc_string *destination, asc_string_view value)
+static void store_string(struct ascentrte_string *destination, ascentrte_string_view value)
 {
-    struct asc_string copy = copy_string(value);
+    struct ascentrte_string copy = copy_string(value);
     free(destination->data);
     *destination = copy;
 }
 
-void asc_store_index_string(asc_context *ctx, asc_field *field, int64_t index,
-                             asc_string_view value)
+void ascentrte_store_index_string(ascentrte_context *ctx, ascentrte_field *field, int64_t index,
+                             ascentrte_string_view value)
 {
     store_string(&field->strings[checked_slot(ctx, index)], value);
 }
 
-asc_string_view asc_load_index_string(const asc_context *ctx, const asc_field *field,
+ascentrte_string_view ascentrte_load_index_string(const ascentrte_context *ctx, const ascentrte_field *field,
                                        int64_t index)
 {
     return string_view(field->strings[checked_slot(ctx, index)]);
 }
 
-void asc_assign_string(asc_context *ctx, asc_field *dst, const asc_field *src)
+void ascentrte_assign_string(ascentrte_context *ctx, ascentrte_field *dst, const ascentrte_field *src)
 {
     if (dst == src) {
         return;
@@ -982,13 +982,13 @@ void asc_assign_string(asc_context *ctx, asc_field *dst, const asc_field *src)
     }
 }
 
-void asc_broadcast_string(asc_context *ctx, asc_field *dst, asc_string_view value)
+void ascentrte_broadcast_string(ascentrte_context *ctx, ascentrte_field *dst, ascentrte_string_view value)
 {
-    if (!asc_any_responders(ctx)) {
+    if (!ascentrte_any_responders(ctx)) {
         return;
     }
     /* The supplied view may borrow storage from the destination field. */
-    struct asc_string snapshot = copy_string(value);
+    struct ascentrte_string snapshot = copy_string(value);
     for (size_t pe = 0; pe < ctx->num_pes; ++pe) {
         if (ctx->responders[pe]) {
             store_string(&dst->strings[pe], string_view(snapshot));
@@ -997,15 +997,15 @@ void asc_broadcast_string(asc_context *ctx, asc_field *dst, asc_string_view valu
     free(snapshot.data);
 }
 
-static int order_strings(asc_string_view lhs, asc_string_view rhs)
+static int order_strings(ascentrte_string_view lhs, ascentrte_string_view rhs)
 {
     size_t common = lhs.length < rhs.length ? lhs.length : rhs.length;
     int order = common == 0 ? 0 : memcmp(lhs.data, rhs.data, common);
     return order != 0 ? order : (lhs.length > rhs.length) - (lhs.length < rhs.length);
 }
 
-void asc_compare_string(asc_context *ctx, const asc_field *lhs, const asc_field *rhs,
-                        asc_relation relation)
+void ascentrte_compare_string(ascentrte_context *ctx, const ascentrte_field *lhs, const ascentrte_field *rhs,
+                        ascentrte_relation relation)
 {
     for (size_t pe = 0; pe < ctx->num_pes; ++pe) {
         if (ctx->responders[pe]) {
@@ -1016,7 +1016,7 @@ void asc_compare_string(asc_context *ctx, const asc_field *lhs, const asc_field 
 }
 
 struct string_reduction_entry {
-    asc_string_view value;
+    ascentrte_string_view value;
     int64_t index;
 };
 
@@ -1027,14 +1027,14 @@ static int order_string_entries(const void *left, const void *right)
     return order_strings(lhs->value, rhs->value);
 }
 
-static struct string_reduction_entry reduce_strings(const asc_context *ctx, const asc_field *field,
-                                                     asc_reduction reduction, int64_t position)
+static struct string_reduction_entry reduce_strings(const ascentrte_context *ctx, const ascentrte_field *field,
+                                                     ascentrte_reduction reduction, int64_t position)
 {
-    size_t count = (size_t)asc_count_responders(ctx);
+    size_t count = (size_t)ascentrte_count_responders(ctx);
     if (count == 0) {
         runtime_error("empty responder set in reduction");
     }
-    if (reduction == ASC_NTH && (position < 1 || (uint64_t)position > count)) {
+    if (reduction == ASCENTRTE_NTH && (position < 1 || (uint64_t)position > count)) {
         runtime_error("reduction position out of range");
     }
     if (count > SIZE_MAX / sizeof(struct string_reduction_entry)) {
@@ -1048,7 +1048,7 @@ static struct string_reduction_entry reduce_strings(const asc_context *ctx, cons
     size_t used = 0;
     for (size_t pe = 0; pe < ctx->num_pes; ++pe) {
         if (ctx->responders[pe]) {
-            asc_string_view value = string_view(field->strings[pe]);
+            ascentrte_string_view value = string_view(field->strings[pe]);
             for (size_t byte = 0; byte < value.length; ++byte) {
                 if ((unsigned char)value.data[byte] > 127) {
                     free(entries);
@@ -1060,9 +1060,9 @@ static struct string_reduction_entry reduce_strings(const asc_context *ctx, cons
     }
     qsort(entries, count, sizeof(*entries), order_string_entries);
     size_t selected = 0;
-    if (reduction == ASC_MAXIMUM) {
+    if (reduction == ASCENTRTE_MAXIMUM) {
         selected = count - 1;
-    } else if (reduction == ASC_NTH) {
+    } else if (reduction == ASCENTRTE_NTH) {
         selected = (size_t)position - 1;
     }
     struct string_reduction_entry result = entries[selected];
@@ -1070,26 +1070,26 @@ static struct string_reduction_entry reduce_strings(const asc_context *ctx, cons
     return result;
 }
 
-asc_string_view asc_reduce_string(const asc_context *ctx, const asc_field *field,
-                                   asc_reduction reduction, int64_t position)
+ascentrte_string_view ascentrte_reduce_string(const ascentrte_context *ctx, const ascentrte_field *field,
+                                   ascentrte_reduction reduction, int64_t position)
 {
     return reduce_strings(ctx, field, reduction, position).value;
 }
 
-int64_t asc_reduce_index_string(const asc_context *ctx, const asc_field *field,
-                                asc_reduction reduction, int64_t position)
+int64_t ascentrte_reduce_index_string(const ascentrte_context *ctx, const ascentrte_field *field,
+                                ascentrte_reduction reduction, int64_t position)
 {
     return reduce_strings(ctx, field, reduction, position).index;
 }
 
-typedef struct asc_stream {
-    struct asc_stream *next;
+typedef struct ascentrte_stream {
+    struct ascentrte_stream *next;
     FILE *file;
     int64_t handle;
     int readable;
-} asc_stream;
+} ascentrte_stream;
 
-static asc_stream *streams;
+static ascentrte_stream *streams;
 static int64_t next_stream_handle = 3;
 
 static FILE *find_stream(int64_t handle, int reading)
@@ -1100,7 +1100,7 @@ static FILE *find_stream(int64_t handle, int reading)
     if (handle == 1 || handle == 2) {
         return reading ? NULL : (handle == 1 ? stdout : stderr);
     }
-    for (asc_stream *stream = streams; stream != NULL; stream = stream->next) {
+    for (ascentrte_stream *stream = streams; stream != NULL; stream = stream->next) {
         if (stream->handle == handle && stream->readable == reading) {
             return stream->file;
         }
@@ -1108,7 +1108,7 @@ static FILE *find_stream(int64_t handle, int reading)
     return NULL;
 }
 
-int asc_stream_open(int64_t *handle, const void *path, const void *mode)
+int ascentrte_stream_open(int64_t *handle, const void *path, const void *mode)
 {
     const char *path_data = (const char *)path + sizeof(uint64_t);
     const char *mode_data = (const char *)mode + sizeof(uint64_t);
@@ -1119,7 +1119,7 @@ int asc_stream_open(int64_t *handle, const void *path, const void *mode)
         return 0;
     }
     char *filename = malloc((size_t)path_length + 1);
-    asc_stream *stream = malloc(sizeof(*stream));
+    ascentrte_stream *stream = malloc(sizeof(*stream));
     if (filename == NULL || stream == NULL) {
         free(filename);
         free(stream);
@@ -1134,19 +1134,19 @@ int asc_stream_open(int64_t *handle, const void *path, const void *mode)
         free(stream);
         return 0;
     }
-    *stream = (asc_stream){streams, file, next_stream_handle++, mode_text[0] == 'r'};
+    *stream = (ascentrte_stream){streams, file, next_stream_handle++, mode_text[0] == 'r'};
     streams = stream;
     *handle = stream->handle;
     return 1;
 }
 
-int asc_stream_close(int64_t handle)
+int ascentrte_stream_close(int64_t handle)
 {
     if (handle >= 0 && handle <= 2) {
         return 1;
     }
-    for (asc_stream **link = &streams; *link != NULL; link = &(*link)->next) {
-        asc_stream *stream = *link;
+    for (ascentrte_stream **link = &streams; *link != NULL; link = &(*link)->next) {
+        ascentrte_stream *stream = *link;
         if (stream->handle == handle) {
             *link = stream->next;
             int success = fclose(stream->file) == 0;
@@ -1166,13 +1166,13 @@ static int peek_byte(FILE *file)
     return byte;
 }
 
-int asc_stream_inquiry(int line)
+int ascentrte_stream_inquiry(int line)
 {
     int byte = peek_byte(stdin);
     return line ? byte == '\n' || byte == '\r' : byte == EOF && feof(stdin);
 }
 
-int asc_stream_write(int64_t handle, int line, size_t count, const asc_io_item *items)
+int ascentrte_stream_write(int64_t handle, int line, size_t count, const ascentrte_io_item *items)
 {
     FILE *file = find_stream(handle, 0);
     if (file == NULL) {
@@ -1187,10 +1187,10 @@ int asc_stream_write(int64_t handle, int line, size_t count, const asc_io_item *
         const void *data = items[i].address;
         int success;
         switch (items[i].kind) {
-        case ASC_IO_INT: success = fprintf(file, "%" PRId64, *(const int64_t *)data) >= 0; break;
-        case ASC_IO_REAL: success = asc_write_f64(file, *(const double *)data); break;
-        case ASC_IO_LOGICAL: success = fputs((*(const unsigned char *)data & 1) ? "true" : "false", file) >= 0; break;
-        case ASC_IO_STRING: success = asc_write_string(file, *(const void *const *)data); break;
+        case ASCENTRTE_IO_INT: success = fprintf(file, "%" PRId64, *(const int64_t *)data) >= 0; break;
+        case ASCENTRTE_IO_REAL: success = ascentrte_write_f64(file, *(const double *)data); break;
+        case ASCENTRTE_IO_LOGICAL: success = fputs((*(const unsigned char *)data & 1) ? "true" : "false", file) >= 0; break;
+        case ASCENTRTE_IO_STRING: success = ascentrte_write_string(file, *(const void *const *)data); break;
         default: return 0;
         }
         if (!success) {
@@ -1200,18 +1200,18 @@ int asc_stream_write(int64_t handle, int line, size_t count, const asc_io_item *
     return !line || fputc('\n', file) != EOF;
 }
 
-typedef struct asc_input_string {
-    struct asc_input_string *next;
+typedef struct ascentrte_input_string {
+    struct ascentrte_input_string *next;
     uint64_t length;
     char data[];
-} asc_input_string;
+} ascentrte_input_string;
 
-static asc_input_string *input_strings;
+static ascentrte_input_string *input_strings;
 
 static void free_input_strings(void)
 {
     while (input_strings != NULL) {
-        asc_input_string *next = input_strings->next;
+        ascentrte_input_string *next = input_strings->next;
         free(input_strings);
         input_strings = next;
     }
@@ -1341,8 +1341,8 @@ typedef union {
     int64_t integer;
     double real;
     unsigned char logical;
-    asc_input_string *string;
-} asc_input_value;
+    ascentrte_input_string *string;
+} ascentrte_input_value;
 
 static int parse_real(const char *token, double *result)
 {
@@ -1390,26 +1390,26 @@ static int parse_real(const char *token, double *result)
     return 1;
 }
 
-static int parse_input(char *token, int kind, asc_input_value *value)
+static int parse_input(char *token, int kind, ascentrte_input_value *value)
 {
     switch (kind) {
-    case ASC_IO_INT: {
+    case ASCENTRTE_IO_INT: {
         char *end;
         errno = 0;
         value->integer = strtoimax(token, &end, 10);
         return end != token && *end == '\0' && errno != ERANGE;
     }
-    case ASC_IO_REAL:
+    case ASCENTRTE_IO_REAL:
         return parse_real(token, &value->real);
-    case ASC_IO_LOGICAL:
+    case ASCENTRTE_IO_LOGICAL:
         value->logical = strcmp(token, "true") == 0;
         return value->logical || strcmp(token, "false") == 0;
-    case ASC_IO_STRING: {
+    case ASCENTRTE_IO_STRING: {
         size_t length;
-        if (!decode_string(token, &length) || length > SIZE_MAX - sizeof(asc_input_string)) {
+        if (!decode_string(token, &length) || length > SIZE_MAX - sizeof(ascentrte_input_string)) {
             return 0;
         }
-        asc_input_string *string = malloc(sizeof(*string) + length);
+        ascentrte_input_string *string = malloc(sizeof(*string) + length);
         if (string == NULL) {
             return 0;
         }
@@ -1423,7 +1423,7 @@ static int parse_input(char *token, int kind, asc_input_value *value)
     }
 }
 
-static const void *keep_input_string(asc_input_string *string)
+static const void *keep_input_string(ascentrte_input_string *string)
 {
     if (input_strings == NULL) {
         atexit(free_input_strings);
@@ -1433,20 +1433,20 @@ static const void *keep_input_string(asc_input_string *string)
     return &string->length;
 }
 
-int asc_stream_read(int64_t handle, int line, size_t count, const asc_io_item *items)
+int ascentrte_stream_read(int64_t handle, int line, size_t count, const ascentrte_io_item *items)
 {
     FILE *file = find_stream(handle, 1);
     if (file == NULL) {
         return 0;
     }
-    asc_input_value *values = calloc(count, sizeof(*values));
+    ascentrte_input_value *values = calloc(count, sizeof(*values));
     if (values == NULL) {
         return 0;
     }
     size_t parsed = 0;
     for (; parsed < count; ++parsed) {
         int kind = items[parsed].kind;
-        char *token = read_token(file, kind == ASC_IO_STRING);
+        char *token = read_token(file, kind == ASCENTRTE_IO_STRING);
         int valid = token != NULL && parse_input(token, kind, &values[parsed]);
         free(token);
         if (!valid) {
@@ -1465,8 +1465,8 @@ int asc_stream_read(int64_t handle, int line, size_t count, const asc_io_item *i
     int success = parsed == count && !ferror(file);
     for (size_t i = 0; i < parsed; ++i) {
         void *address = items[i].address;
-        if (items[i].kind == ASC_IO_STRING) {
-            asc_input_string *string = values[i].string;
+        if (items[i].kind == ASCENTRTE_IO_STRING) {
+            ascentrte_input_string *string = values[i].string;
             if (success) {
                 *(const void **)address = keep_input_string(string);
             } else {
@@ -1474,9 +1474,9 @@ int asc_stream_read(int64_t handle, int line, size_t count, const asc_io_item *i
             }
         } else if (success) {
             switch (items[i].kind) {
-            case ASC_IO_INT: *(int64_t *)address = values[i].integer; break;
-            case ASC_IO_REAL: *(double *)address = values[i].real; break;
-            case ASC_IO_LOGICAL: *(unsigned char *)address = values[i].logical; break;
+            case ASCENTRTE_IO_INT: *(int64_t *)address = values[i].integer; break;
+            case ASCENTRTE_IO_REAL: *(double *)address = values[i].real; break;
+            case ASCENTRTE_IO_LOGICAL: *(unsigned char *)address = values[i].logical; break;
             }
         }
     }
@@ -1484,32 +1484,32 @@ int asc_stream_read(int64_t handle, int line, size_t count, const asc_io_item *i
     return success;
 }
 
-asc_context *asc_start_cpu(void)
+ascentrte_context *ascentrte_start_cpu(void)
 {
-    asc_context *ctx = asc_init_empty(1024);
+    ascentrte_context *ctx = ascentrte_init_empty(1024);
     if (ctx == NULL) {
         runtime_error("unable to initialize CPU context");
     }
     return ctx;
 }
 
-asc_field *asc_new_cpu_field(asc_context *ctx)
+ascentrte_field *ascentrte_new_cpu_field(ascentrte_context *ctx)
 {
-    asc_field *field = asc_alloc_i64(ctx);
+    ascentrte_field *field = ascentrte_alloc_i64(ctx);
     if (field == NULL) {
         runtime_error("unable to allocate CPU field");
     }
     return field;
 }
 
-void asc_activate_allocated_row(asc_context *ctx, int64_t index)
+void ascentrte_activate_allocated_row(ascentrte_context *ctx, int64_t index)
 {
     if (ctx->saved_masks == NULL) {
         ctx->responders[checked_slot(ctx, index)] = 1;
     }
 }
 
-int64_t asc_next_active(const asc_context *ctx, int64_t previous)
+int64_t ascentrte_next_active(const ascentrte_context *ctx, int64_t previous)
 {
     size_t start = previous < 0 ? 0 : (size_t)(previous % (int64_t)ctx->num_pes) + 1;
     for (size_t pe = start; pe < ctx->num_pes; ++pe) {
@@ -1520,85 +1520,85 @@ int64_t asc_next_active(const asc_context *ctx, int64_t previous)
     return -1;
 }
 
-asc_field *asc_field_checkpoint(const asc_context *ctx)
+ascentrte_field *ascentrte_field_checkpoint(const ascentrte_context *ctx)
 {
     return ctx->fields;
 }
 
-void asc_restore_fields(asc_context *ctx, asc_field *checkpoint)
+void ascentrte_restore_fields(ascentrte_context *ctx, ascentrte_field *checkpoint)
 {
     while (ctx->fields != checkpoint) {
-        asc_free_field(ctx, ctx->fields);
+        ascentrte_free_field(ctx, ctx->fields);
     }
 }
 
-const void *asc_mask_checkpoint(const asc_context *ctx)
+const void *ascentrte_mask_checkpoint(const ascentrte_context *ctx)
 {
     return ctx->saved_masks;
 }
 
-void asc_unwind_masks(asc_context *ctx, const void *checkpoint)
+void ascentrte_unwind_masks(ascentrte_context *ctx, const void *checkpoint)
 {
     while (ctx->saved_masks != checkpoint) {
-        asc_restore_responders(ctx);
+        ascentrte_restore_responders(ctx);
     }
 }
 
 static const uint64_t empty_scalar_string;
 
-const void *asc_parallel_string(int64_t bits)
+const void *ascentrte_parallel_string(int64_t bits)
 {
     return bits == 0 ? &empty_scalar_string : (const void *)(uintptr_t)(uint64_t)bits;
 }
 
-void *asc_cpu_element_address(const asc_context *ctx, asc_field *field,
+void *ascentrte_cpu_element_address(const ascentrte_context *ctx, ascentrte_field *field,
                               int64_t index, int32_t kind)
 {
     int64_t *value = &field->values[checked_slot(ctx, index)];
-    if (kind == ASC_IO_LOGICAL) {
+    if (kind == ASCENTRTE_IO_LOGICAL) {
         const uint64_t one = 1;
         const unsigned char *bytes = (const unsigned char *)&one;
         /* LLVM scalar logical loads and stores use the low byte of the slot. */
         return (unsigned char *)value + (bytes[0] ? 0 : sizeof(*value) - 1);
     }
-    if (kind == ASC_IO_STRING) {
-        *value = (int64_t)(uintptr_t)asc_parallel_string(*value);
+    if (kind == ASCENTRTE_IO_STRING) {
+        *value = (int64_t)(uintptr_t)ascentrte_parallel_string(*value);
     }
     return value;
 }
 
-int64_t asc_reduce_index_pointer(asc_context *ctx, const asc_field *source,
-                                      asc_reduction reduction, int64_t position)
+int64_t ascentrte_reduce_index_pointer(ascentrte_context *ctx, const ascentrte_field *source,
+                                      ascentrte_reduction reduction, int64_t position)
 {
-    asc_field *field = asc_alloc_string(ctx);
+    ascentrte_field *field = ascentrte_alloc_string(ctx);
     if (field == NULL) {
         runtime_error("unable to allocate string reduction field");
     }
     for (size_t pe = 0; pe < ctx->num_pes; ++pe) {
         if (ctx->responders[pe]) {
-            const void *string = asc_parallel_string(source->values[pe]);
-            asc_string_view view = {
+            const void *string = ascentrte_parallel_string(source->values[pe]);
+            ascentrte_string_view view = {
                 (const char *)string + sizeof(uint64_t), scalar_string_length(string)
             };
-            asc_store_index_string(ctx, field, ctx->row_indices[pe], view);
+            ascentrte_store_index_string(ctx, field, ctx->row_indices[pe], view);
         }
     }
-    int64_t index = asc_reduce_index_string(ctx, field, reduction, position);
-    asc_free_field(ctx, field);
+    int64_t index = ascentrte_reduce_index_string(ctx, field, reduction, position);
+    ascentrte_free_field(ctx, field);
     return index;
 }
 
-const void *asc_reduce_string_pointer(asc_context *ctx, const asc_field *source,
-                                      asc_reduction reduction, int64_t position)
+const void *ascentrte_reduce_string_pointer(ascentrte_context *ctx, const ascentrte_field *source,
+                                      ascentrte_reduction reduction, int64_t position)
 {
-    int64_t index = asc_reduce_index_pointer(ctx, source, reduction, position);
-    return asc_parallel_string(asc_load_index_i64(ctx, source, index));
+    int64_t index = ascentrte_reduce_index_pointer(ctx, source, reduction, position);
+    return ascentrte_parallel_string(ascentrte_load_index_i64(ctx, source, index));
 }
 
-void asc_new_field_array(asc_context *ctx, asc_field **fields, size_t count)
+void ascentrte_new_field_array(ascentrte_context *ctx, ascentrte_field **fields, size_t count)
 {
     for (size_t i = 0; i < count; ++i) {
-        fields[i] = asc_new_cpu_field(ctx);
+        fields[i] = ascentrte_new_cpu_field(ctx);
     }
 }
 
@@ -1612,14 +1612,14 @@ static int record_byte(FILE *file)
     return byte;
 }
 
-int asc_collective_read_association(asc_context *ctx, int64_t handle, size_t count,
-                                    const asc_io_item *items, uint64_t association)
+int ascentrte_collective_read_association(ascentrte_context *ctx, int64_t handle, size_t count,
+                                    const ascentrte_io_item *items, uint64_t association)
 {
     FILE *file = find_stream(handle, 1);
     if (file == NULL) {
         return 0;
     }
-    asc_input_value *values = calloc(count, sizeof(*values));
+    ascentrte_input_value *values = calloc(count, sizeof(*values));
     if (values == NULL) {
         return 0;
     }
@@ -1637,7 +1637,7 @@ int asc_collective_read_association(asc_context *ctx, int64_t handle, size_t cou
                 break;
             }
             int kind = items[parsed].kind;
-            char *token = read_token(file, kind == ASC_IO_STRING);
+            char *token = read_token(file, kind == ASCENTRTE_IO_STRING);
             int valid = token != NULL && parse_input(token, kind, &values[parsed]);
             free(token);
             if (!valid) {
@@ -1649,7 +1649,7 @@ int asc_collective_read_association(asc_context *ctx, int64_t handle, size_t cou
         int64_t row = complete ? try_allocate_row(ctx, association) : -1;
         if (row < 0) {
             for (size_t i = 0; i < parsed; ++i) {
-                if (items[i].kind == ASC_IO_STRING) {
+                if (items[i].kind == ASCENTRTE_IO_STRING) {
                     free(values[i].string);
                 }
             }
@@ -1659,46 +1659,46 @@ int asc_collective_read_association(asc_context *ctx, int64_t handle, size_t cou
         for (size_t i = 0; i < count; ++i) {
             int64_t bits = 0;
             switch (items[i].kind) {
-            case ASC_IO_INT: bits = values[i].integer; break;
-            case ASC_IO_REAL: bits = real_bits(values[i].real); break;
-            case ASC_IO_LOGICAL: bits = values[i].logical; break;
-            case ASC_IO_STRING: bits = signed_bits((uintptr_t)keep_input_string(values[i].string)); break;
+            case ASCENTRTE_IO_INT: bits = values[i].integer; break;
+            case ASCENTRTE_IO_REAL: bits = real_bits(values[i].real); break;
+            case ASCENTRTE_IO_LOGICAL: bits = values[i].logical; break;
+            case ASCENTRTE_IO_STRING: bits = signed_bits((uintptr_t)keep_input_string(values[i].string)); break;
             }
-            asc_store_index_i64(ctx, items[i].address, row, bits);
+            ascentrte_store_index_i64(ctx, items[i].address, row, bits);
         }
-        asc_activate_allocated_row(ctx, row);
+        ascentrte_activate_allocated_row(ctx, row);
     }
     free(values);
     return success && !ferror(file);
 }
 
-int asc_collective_read(asc_context *ctx, int64_t handle, size_t count, const asc_io_item *items)
+int ascentrte_collective_read(ascentrte_context *ctx, int64_t handle, size_t count, const ascentrte_io_item *items)
 {
-    return asc_collective_read_association(ctx, handle, count, items, 0);
+    return ascentrte_collective_read_association(ctx, handle, count, items, 0);
 }
 
-int asc_collective_write_association(const asc_context *ctx, int64_t handle, size_t count,
-                                     const asc_io_item *items, uint64_t association)
+int ascentrte_collective_write_association(const ascentrte_context *ctx, int64_t handle, size_t count,
+                                     const ascentrte_io_item *items, uint64_t association)
 {
     FILE *file = find_stream(handle, 0);
     if (file == NULL) {
         return 0;
     }
-    for (int64_t row = asc_next_active(ctx, -1); row >= 0; row = asc_next_active(ctx, row)) {
+    for (int64_t row = ascentrte_next_active(ctx, -1); row >= 0; row = ascentrte_next_active(ctx, row)) {
         if (association != 0 && ctx->row_associations[checked_slot(ctx, row)] != association) {
             continue;
         }
         for (size_t i = 0; i < count; ++i) {
-            int64_t bits = asc_load_index_i64(ctx, items[i].address, row);
+            int64_t bits = ascentrte_load_index_i64(ctx, items[i].address, row);
             if (i != 0 && fputc(' ', file) == EOF) {
                 return 0;
             }
             int success;
             switch (items[i].kind) {
-            case ASC_IO_INT: success = fprintf(file, "%" PRId64, bits) >= 0; break;
-            case ASC_IO_REAL: success = asc_write_f64(file, as_real(bits)); break;
-            case ASC_IO_LOGICAL: success = fputs(bits ? "true" : "false", file) >= 0; break;
-            case ASC_IO_STRING: success = asc_write_string(file, asc_parallel_string(bits)); break;
+            case ASCENTRTE_IO_INT: success = fprintf(file, "%" PRId64, bits) >= 0; break;
+            case ASCENTRTE_IO_REAL: success = ascentrte_write_f64(file, as_real(bits)); break;
+            case ASCENTRTE_IO_LOGICAL: success = fputs(bits ? "true" : "false", file) >= 0; break;
+            case ASCENTRTE_IO_STRING: success = ascentrte_write_string(file, ascentrte_parallel_string(bits)); break;
             default: return 0;
             }
             if (!success) {
@@ -1712,15 +1712,15 @@ int asc_collective_write_association(const asc_context *ctx, int64_t handle, siz
     return 1;
 }
 
-int asc_collective_write(const asc_context *ctx, int64_t handle, size_t count, const asc_io_item *items)
+int ascentrte_collective_write(const ascentrte_context *ctx, int64_t handle, size_t count, const ascentrte_io_item *items)
 {
-    return asc_collective_write_association(ctx, handle, count, items, 0);
+    return ascentrte_collective_write_association(ctx, handle, count, items, 0);
 }
 
-void asc_restore_cpu_mask(asc_context *ctx)
+void ascentrte_restore_cpu_mask(ascentrte_context *ctx)
 {
-    asc_restore_responders(ctx);
+    ascentrte_restore_responders(ctx);
     if (ctx->saved_masks == NULL) {
-        asc_activate_all(ctx);
+        ascentrte_activate_all(ctx);
     }
 }

@@ -1,11 +1,11 @@
-"""Source locations for ASC compiler diagnostics."""
+"""Source locations for ASCent compiler diagnostics."""
 
 from pathlib import Path
 import re
 
 
 class SourceError(SyntaxError):
-    """An error in ASC source, optionally at a decoded character offset."""
+    """An error in ASCent source, optionally at a decoded character offset."""
 
     def __init__(self, message: str, position: int | None = None) -> None:
         super().__init__(message)

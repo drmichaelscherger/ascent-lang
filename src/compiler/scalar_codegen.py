@@ -49,18 +49,18 @@ class ScalarEmitter:
                 self.routines[unit.name] = unit
             routines.append(self.routine(unit))
         declarations = [
-            "declare i64 @asc_scalar_div_i64(i64, i64)",
-            "declare i64 @asc_scalar_rem_i64(i64, i64)",
-            "declare double @asc_scalar_div_f64(double, double)",
-            "declare i64 @asc_checked_subscript(i64, i64)",
-            "declare i64 @asc_real_to_i64(double)",
-            "declare ptr @asc_scalar_chr(i64)",
-            "declare i64 @asc_scalar_ord(ptr)",
-            "declare i32 @asc_stream_open(ptr, ptr, ptr)",
-            "declare i32 @asc_stream_close(i64)",
-            "declare i32 @asc_stream_inquiry(i32)",
-            "declare i32 @asc_stream_write(i64, i32, i64, ptr)",
-            "declare i32 @asc_stream_read(i64, i32, i64, ptr)",
+            "declare i64 @ascentrte_scalar_div_i64(i64, i64)",
+            "declare i64 @ascentrte_scalar_rem_i64(i64, i64)",
+            "declare double @ascentrte_scalar_div_f64(double, double)",
+            "declare i64 @ascentrte_checked_subscript(i64, i64)",
+            "declare i64 @ascentrte_real_to_i64(double)",
+            "declare ptr @ascentrte_scalar_chr(i64)",
+            "declare i64 @ascentrte_scalar_ord(ptr)",
+            "declare i32 @ascentrte_stream_open(ptr, ptr, ptr)",
+            "declare i32 @ascentrte_stream_close(i64)",
+            "declare i32 @ascentrte_stream_inquiry(i32)",
+            "declare i32 @ascentrte_stream_write(i64, i32, i64, ptr)",
+            "declare i32 @ascentrte_stream_read(i64, i32, i64, ptr)",
             "declare double @llvm.roundeven.f64(double)",
             *(f"declare double @{name}(double)" for name in REAL_BUILTINS.values()),
             "declare i64 @llvm.abs.i64(i64, i1 immarg)",
@@ -100,7 +100,7 @@ class ScalarEmitter:
         offset = "0"
         for index, length in zip(indices, dimensions):
             subscript = self.expression(index)
-            checked = self.instruction(f"call i64 @asc_checked_subscript(i64 {subscript}, i64 {length})")
+            checked = self.instruction(f"call i64 @ascentrte_checked_subscript(i64 {subscript}, i64 {length})")
             if offset == "0":
                 offset = checked
             else:
@@ -337,7 +337,7 @@ class ScalarEmitter:
                 if op in REAL_RELATIONS:
                     return self.instruction(f"fcmp {REAL_RELATIONS[op]} double {lhs}, {rhs}")
                 if op == "/":
-                    return self.instruction(f"call double @asc_scalar_div_f64(double {lhs}, double {rhs})")
+                    return self.instruction(f"call double @ascentrte_scalar_div_f64(double {lhs}, double {rhs})")
                 return self.canonical_real(self.instruction(f"{REAL_OPS[op]} double {lhs}, {rhs}"))
             case ast.Binary(op, left, right):
                 lhs = self.expression(left)
@@ -347,19 +347,19 @@ class ScalarEmitter:
                     return self.instruction(f"icmp {RELATIONS[op]} {operand_kind} {lhs}, {rhs}")
                 if op in {"/", "%"}:
                     name = "div" if op == "/" else "rem"
-                    return self.instruction(f"call i64 @asc_scalar_{name}_i64(i64 {lhs}, i64 {rhs})")
+                    return self.instruction(f"call i64 @ascentrte_scalar_{name}_i64(i64 {lhs}, i64 {rhs})")
                 opcode = "xor" if op == "^^" else INTEGER_OPS[op]
                 return self.instruction(f"{opcode} {kind} {lhs}, {rhs}")
             case ast.FunctionCall("open", (target, path, mode)):
                 _, address = self.address(target)
                 filename = self.expression(path)
                 access = self.expression(mode)
-                return self.io_status(f"@asc_stream_open(ptr {address}, ptr {filename}, ptr {access})")
+                return self.io_status(f"@ascentrte_stream_open(ptr {address}, ptr {filename}, ptr {access})")
             case ast.FunctionCall("close", (handle,)):
                 stream = self.expression(handle)
-                return self.io_status(f"@asc_stream_close(i64 {stream})")
+                return self.io_status(f"@ascentrte_stream_close(i64 {stream})")
             case ast.FunctionCall("eof" | "eoln" as name, ()):
-                return self.io_status(f"@asc_stream_inquiry(i32 {int(name == 'eoln')})")
+                return self.io_status(f"@ascentrte_stream_inquiry(i32 {int(name == 'eoln')})")
             case ast.FunctionCall("read" | "readln" | "write" | "writeln" as name, (handle, *data)):
                 return self.stream_transfer(name, handle, data)
             case ast.FunctionCall(name, (value,)) if kind == "double" and name in REAL_BUILTINS:
@@ -369,10 +369,10 @@ class ScalarEmitter:
                 operand = self.converted_expression(value, "double")
                 if name == "round":
                     operand = self.instruction(f"call double @llvm.roundeven.f64(double {operand})")
-                return self.instruction(f"call i64 @asc_real_to_i64(double {operand})")
+                return self.instruction(f"call i64 @ascentrte_real_to_i64(double {operand})")
             case ast.FunctionCall("chr", (value,)):
                 operand = self.expression(value)
-                return self.instruction(f"call ptr @asc_scalar_chr(i64 {operand})")
+                return self.instruction(f"call ptr @ascentrte_scalar_chr(i64 {operand})")
             case ast.FunctionCall("abs", (value,)):
                 operand = self.expression(value)
                 return self.instruction(f"call i64 @llvm.abs.i64(i64 {operand}, i1 false)")
@@ -381,11 +381,11 @@ class ScalarEmitter:
                 return self.instruction(f"trunc i64 {operand} to i1")
             case ast.FunctionCall("ord" | "pred" | "succ" as name, (value,)):
                 operand = self.expression(value)
-                code = self.instruction(f"call i64 @asc_scalar_ord(ptr {operand})")
+                code = self.instruction(f"call i64 @ascentrte_scalar_ord(ptr {operand})")
                 if name == "ord":
                     return code
                 adjusted = self.instruction(f"add i64 {code}, {1 if name == 'succ' else -1}")
-                return self.instruction(f"call ptr @asc_scalar_chr(i64 {adjusted})")
+                return self.instruction(f"call ptr @ascentrte_scalar_chr(i64 {adjusted})")
             case ast.FunctionCall(name, arguments) if name in self.routines:
                 return self.instruction(self.routine_call(name, arguments, kind))
             case _:
@@ -471,7 +471,7 @@ class ScalarEmitter:
                 address = self.entry_slot(kind)
                 self.lines.append(f"  store {kind} {value}, ptr {address}")
             self.store_io_item(items, index, kind, address)
-        return self.io_status(f"@asc_stream_{operation}(i64 {stream}, i32 {line}, i64 {len(data)}, ptr {items})")
+        return self.io_status(f"@ascentrte_stream_{operation}(i64 {stream}, i32 {line}, i64 {len(data)}, ptr {items})")
 
     def store_io_item(self, items: str, index: int, kind: str, address: str) -> None:
         item_kind = self.instruction(f"getelementptr {{ i32, ptr }}, ptr {items}, i64 {index}, i32 0")
